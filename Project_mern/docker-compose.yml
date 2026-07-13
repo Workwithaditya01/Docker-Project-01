@@ -1,0 +1,149 @@
+# Define the version of the Docker Compose file format.
+# Version "3.9" is a stable version compatible with most modern Docker setups.
+# Note: Newer Docker versions often ignore this line as they auto-detect the format,
+# but keeping it ensures consistency across different environments.
+version: "3.9"
+
+# The 'services' block is where you define all the different containers (apps) 
+# that make up your application. Each item below is one container.
+services:
+
+  # --- DATABASE SERVICE (MongoDB) ---
+  # 'mongo' is the internal name of this service. Other services (like 'server') 
+  # will use this name to find and connect to the database.
+  mongo:
+    # Tell Docker to download and use the official MongoDB image, specifically version 7.
+    # If you don't have it, Docker will pull it from Docker Hub automatically.
+    image: mongo:7
+
+    # Give the running container a specific, easy-to-read name ("memories-mongo")
+    # instead of a random generated name. This makes checking logs easier.
+    container_name: memories-mongo
+
+    # Define the restart policy: "unless-stopped" means if the container crashes 
+    # or the computer restarts, Docker will automatically start it again.
+    # It only stays off if you manually stop it.
+    restart: unless-stopped
+
+    # Set environment variables that configure how MongoDB starts up.
+    # These are only used the VERY FIRST time the container runs to initialize the database.
+    environment:
+      # Create a root administrator username called "root".
+      MONGO_INITDB_ROOT_USERNAME: root
+      # Set the password for the root user to "example".
+      # WARNING: In a real production app, use a strong, secret password here.
+      MONGO_INITDB_ROOT_PASSWORD: example
+      # Create an initial empty database named "memories" ready for your app to use.
+      MONGO_INITDB_DATABASE: memories
+
+    # Define persistent storage (volumes).
+    # This maps a named volume "mongo-data" to the folder inside the container where 
+    # MongoDB saves its files (/data/db).
+    # WHY: Without this, if you delete the container, you lose ALL your database data.
+    # With this, the data lives on your computer's hard drive safely, even if the container is deleted.
+    volumes:
+      - mongo-data:/data/db
+
+    # Connect this container to a specific private network called "mern-network".
+    # This allows it to talk securely to the 'server' and 'client' containers.
+    networks:
+      - mern-network
+
+  # --- BACKEND API SERVICE (Node.js/Express) ---
+  # 'server' is the internal name for your backend API.
+  server:
+    # Instead of downloading an image, tell Docker to BUILD one from your code.
+    build:
+      # Look for the code in the "./server" folder on your computer.
+      context: ./server
+      # Use the file named "Dockerfile" inside that folder to know how to build the image.
+      dockerfile: Dockerfile
+
+    # Give this container a specific name: "memories-server".
+    container_name: memories-server
+
+    # Auto-restart the server if it crashes, just like the database.
+    restart: unless-stopped
+
+    # Set environment variables for your Node.js application.
+    environment:
+      # Tell your app to listen on port 5000 inside the container.
+      PORT: 5000
+      # The connection string to find the database.
+      # Breakdown: "mongodb://user:pass@hostname:port/dbname?options"
+      # - "root:example": The username and password we set in the 'mongo' service.
+      # - "@mongo": The hostname. Docker automatically finds the 'mongo' container by this name.
+      # - "27017": The default port MongoDB uses.
+      # - "memories": The name of the database to use.
+      # - "authSource=admin": Tells MongoDB to check the password in the 'admin' database (required for root users).
+      MONGO_URI: mongodb://root:example@mongo:27017/memories?authSource=admin
+
+    # Map ports between your computer (Host) and the container.
+    # "5000:5000" means: Listen on port 5000 on YOUR computer and forward traffic 
+    # to port 5000 inside the container.
+    # This allows you to access the API at http://localhost:5000.
+    ports:
+      - "5000:5000"
+
+    # Define startup order.
+    # This tells Docker: "Start the 'mongo' service BEFORE trying to start this 'server' service."
+    # Note: It waits for the container to start, not necessarily for the DB to be fully ready.
+    depends_on:
+      - mongo
+
+    # Connect the server to the same private network so it can find the database.
+    networks:
+      - mern-network
+
+  # --- FRONTEND CLIENT SERVICE (React/Vue/Angular) ---
+  # 'client' is the internal name for your frontend website.
+  client:
+    # Build the frontend image from your code.
+    build:
+      # Look for the code in the "./client" folder.
+      context: ./client
+      # Use the "Dockerfile" inside that folder.
+      dockerfile: Dockerfile
+
+    # Give this container a specific name: "memories-client".
+    container_name: memories-client
+
+    # Auto-restart if it crashes.
+    restart: unless-stopped
+
+    # Map ports.
+    # "3000:80" means: Listen on port 3000 on YOUR computer and forward traffic 
+    # to port 80 inside the container.
+    # Why 80? Most web servers (like Nginx) inside containers serve websites on port 80 by default.
+    # We map it to 3000 so you can visit http://localhost:3000.
+    ports:
+      - "3000:80"
+
+    # Define startup order: Start the 'server' before the 'client'.
+    # This ensures the API is running before the website tries to fetch data.
+    depends_on:
+      - server
+
+    # Connect the client to the private network.
+    networks:
+      - mern-network
+
+# --- NETWORKS CONFIGURATION ---
+# This section defines the custom networks used above.
+networks:
+  # Define a network named "mern-network".
+  mern-network:
+    # Use the "bridge" driver. This creates a private internal network.
+    # Containers on this network can talk to each other by name, 
+    # but outside computers cannot see them unless ports are explicitly opened.
+    driver: bridge
+
+# --- VOLUMES CONFIGURATION ---
+# This section defines the persistent storage volumes used above.
+volumes:
+  # Define a volume named "mongo-data".
+  mongo-data:
+    # Use the "local" driver. This means the data is stored on your computer's 
+    # hard drive in a Docker-managed folder.
+    # This is what keeps your database safe even if you delete the container.
+    driver: local
