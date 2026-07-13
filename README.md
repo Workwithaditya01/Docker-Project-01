@@ -1,3 +1,4 @@
+
 # 🐳 Dockerized MERN Memories Application
 
 A production-ready **Dockerized MERN (MongoDB, Express.js, React, Node.js)** application demonstrating how to containerize a full-stack web application using **Docker**, **Docker Compose**, **Multi-Stage Docker Builds**, and **Nginx**.
@@ -416,3 +417,4 @@ This project is licensed under the **MIT License**.
 📌 This project was built as part of my **90 Days of DevOps Challenge** to gain practical experience with Docker, containerization, and production-ready deployment practices.
 
 If you found this project helpful, consider giving it a ⭐ on GitHub!
+=======
